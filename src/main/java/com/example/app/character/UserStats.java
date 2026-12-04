@@ -22,6 +22,8 @@ public class UserStats {
     private LocalDate lastStreakDate;
     @JdbcTypeCode(SqlTypes.TINYINT)
     private int shieldCount;
+    private LocalDate shieldRunStart;
+    private int shieldRunAwarded;
     private LocalDate dailyExpDate;
     private int dailyExp;
     @UpdateTimestamp
@@ -44,5 +46,23 @@ public class UserStats {
         currentStreak = current;
         bestStreak = Math.max(bestStreak, current);
         lastStreakDate = lastDate;
+    }
+
+    private static final int MAX_SHIELDS = 2;
+
+    public void useShield() {
+        shieldCount--;
+    }
+
+    public void refundShield() {
+        shieldCount = Math.min(MAX_SHIELDS, shieldCount + 1);
+    }
+
+    /** 한 연속 기록에서 total개까지 받도록 아직 받지 않은 만큼만 준다. */
+    public void awardShields(LocalDate runStart, int total) {
+        int awarded = runStart.equals(shieldRunStart) ? shieldRunAwarded : 0;
+        shieldCount = Math.min(MAX_SHIELDS, shieldCount + Math.max(0, total - awarded));
+        shieldRunStart = runStart;
+        shieldRunAwarded = Math.max(total, awarded);
     }
 }

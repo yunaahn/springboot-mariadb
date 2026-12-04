@@ -1,3 +1,5 @@
+import { SPECIES, petSvg } from './pets.js';
+
 const API = '/api/v1';
 const view = document.getElementById('view');
 const nav = document.querySelector('nav');
@@ -6,9 +8,8 @@ const toastBox = document.getElementById('toast');
 const DAYS = [['MON', '월'], ['TUE', '화'], ['WED', '수'], ['THU', '목'], ['FRI', '금'], ['SAT', '토'], ['SUN', '일']];
 const MEALS = { BEFORE: '식전', AFTER: '식후', ANY: '식사 무관' };
 const STATUS = { ACTIVE: '복용 중', PAUSED: '일시중지', ENDED: '복용 종료' };
-const SPECIES = { CAT: ['🐱', '고양이'], DOG: ['🐶', '강아지'], RABBIT: ['🐰', '토끼'] };
 const STAGES = ['알', '유아', '성장', '완전체'];
-const REWARDS = { INTAKE: '복용 체크', DAY_COMPLETE: '하루 완료', STREAK: '연속 복용 달성', AD: '광고', CANCEL: '체크 취소' };
+const REWARDS = { INTAKE: '복용 체크', DAY_COMPLETE: '하루 완료', STREAK: '연속 복용 달성', AD: '광고', CANCEL: '체크 취소', COMEBACK: '복귀 환영' };
 
 // 공통 --------------------------------------------------------------
 
@@ -79,9 +80,8 @@ function dateLabel(iso) {
     .format(new Date(iso + 'T00:00:00Z'));
 }
 
-function pet(character, extra = '') {
-  const icon = character.stage === 0 ? '🥚' : SPECIES[character.speciesCode]?.[0] ?? '🐾';
-  return h('div', { class: `pet s${character.stage} ${extra}`, 'aria-hidden': 'true' }, icon);
+function pet(character, mood, extra = '') {
+  return h('div', { class: `pet ${extra}` }, petSvg(character.speciesCode, character.stage, character.level, mood));
 }
 
 function bar(value, max, cls = '') {
@@ -96,6 +96,7 @@ let homeDate = null; // null이면 서버 기준 오늘
 let cheer = false;
 
 async function homeScreen() {
+  if (celebration) return celebrationScreen();
   const [active, today] = await Promise.all([request('GET', '/characters/active'), request('GET', '/intakes')]);
   if (!active.character) return characterPicker(active);
   const day = homeDate && homeDate !== today.date ? await request('GET', '/intakes?date=' + homeDate) : today;
@@ -105,6 +106,8 @@ async function homeScreen() {
     return homeScreen();
   }
   const c = active.character;
+  lastCharacter = c;
+  const dayDone = today.progress.scheduled > 0 && today.progress.taken === today.progress.scheduled;
   const jump = cheer ? 'jump' : '';
   cheer = false;
 
@@ -115,14 +118,7 @@ async function homeScreen() {
       h('div', { class: 'row' },
         offset > -1 && button('‹', () => go(-1), { 'aria-label': '이전 날짜' }),
         offset < 1 && button('›', () => go(1), { 'aria-label': '다음 날짜' }))),
-    h('section', { class: 'hero', 'aria-label': '캐릭터' },
-      h('div', { class: 'row' },
-        pet(c, jump),
-        h('div', { class: 'grow' },
-          h('div', { class: 'row between' }, h('h3', {}, c.name),
-            h('span', { class: 'streak' }, `🔥 연속 ${active.streak.current}일`)),
-          bar(c.exp, c.nextLevelExp),
-          h('p', { class: 'muted' }, `레벨 ${c.level} · ${c.exp} / ${c.nextLevelExp}`)))),
+    scene(c, active, { mood: petMood(active, dayDone), extra: jump, note: petNote(active, dayDone) }),
     h('div', { class: 'row between' }, h('h2', {}, '복용 체크'),
       h('p', { class: 'muted' }, `${day.progress.taken} / ${day.progress.scheduled}`)),
     day.slots.length
@@ -173,12 +169,14 @@ async function take(intakeIds) {
   const r = await request('POST', '/intakes/take', { intakeIds });
   const exp = r.results.reduce((sum, x) => sum + x.exp, 0) + r.bonuses.reduce((sum, x) => sum + x.exp, 0);
   const lines = [exp > 0 ? `경험치 +${exp}` : '체크했어요'];
+  if (r.bonuses.some(b => b.type === 'COMEBACK')) lines.push('돌아와줘서 고마워요!');
   if (r.bonuses.some(b => b.type === 'STREAK')) lines.push(`🔥 ${r.streak.current}일 연속 달성!`);
   else if (r.dayCompleted) lines.push('오늘 복용 완료!');
   if (r.character?.completed) lines.push('완전체가 됐어요!');
   else if (r.character?.stageChanged) lines.push(`${STAGES[r.character.stage]} 단계로 자랐어요!`);
   else if (r.character?.leveledUp) lines.push(`레벨 ${r.character.level}!`);
   cheer = exp > 0;
+  if (r.character?.completed) celebration = { ...lastCharacter, level: 20, stage: 3 };
   await render();
   toast(lines.join(' · '));
 }
@@ -191,23 +189,81 @@ async function cancelIntake(item) {
 
 // 캐릭터 ------------------------------------------------------------
 
-function characterPicker(active) {
-  let species = 'CAT';
-  const picks = Object.entries(SPECIES).map(([code, [icon, name]]) =>
-    h('button', {
-      type: 'button', class: 'pick', 'aria-pressed': String(code === species),
-      onclick: e => {
-        species = code;
-        picks.forEach(p => p.setAttribute('aria-pressed', String(p === e.currentTarget)));
-      },
-    }, icon, h('span', {}, name)));
-  const name = h('input', { maxlength: 30, required: true, placeholder: '예: 콩이', autocomplete: 'off' });
+let celebration = null; // 방금 완전체가 된 캐릭터
+let lastCharacter = null;
+
+/** 달밤 배경 위의 캐릭터. */
+function scene(c, active, { mood, extra = '', note } = {}) {
+  const s = active.streak;
+  return h('section', { class: 'hero', 'aria-label': '캐릭터' },
+    h('div', { class: 'row between' },
+      h('span', { class: 'streak' }, `🔥 연속 ${s.current}일`),
+      s.shields > 0 && h('span', { class: 'shield' }, `🛡️ 보호권 ${s.shields}개`)),
+    note && h('p', { class: 'bubble' }, note),
+    h('div', { class: 'stage' }, pet(c, mood, extra)),
+    h('div', { class: 'row between' }, h('h3', {}, c.name),
+      h('span', { class: 'muted' }, `${STAGES[c.stage]} · 레벨 ${c.level}`)),
+    bar(c.exp, c.nextLevelExp),
+    h('p', { class: 'muted' }, `다음 레벨까지 ${Math.max(0, c.nextLevelExp - c.exp)}`));
+}
+
+function petMood(active, dayDone) {
+  if (dayDone || active.comeback) return 'joy';
+  return active.streak.current === 0 && active.streak.best > 0 ? 'sleepy' : 'calm';
+}
+
+function petNote(active, dayDone) {
+  if (active.comeback) return '다시 와줘서 반가워요! 오늘 하나만 챙겨도 경험치 +30';
+  if (active.streak.shieldUsedYesterday) return '보호권이 어제의 연속 기록을 지켜줬어요';
+  if (dayDone) return '오늘도 다 챙겼어요. 최고예요!';
+  return null;
+}
+
+function celebrationScreen() {
+  const c = celebration;
   return [
-    h('h1', {}, '함께 자랄 친구를 골라 주세요'),
-    h('p', { class: 'muted' }, '영양제를 챙겨 먹을 때마다 자라요. 알에서 시작해요.'),
-    active.streak.best > 0 && h('p', { class: 'muted' }, `연속 ${active.streak.current}일은 그대로 이어져요.`),
+    h('h1', { class: 'center' }, '완전체가 됐어요!'),
+    h('section', { class: 'hero center' },
+      h('div', { class: 'stage' }, pet(c, 'joy', 'jump')),
+      h('h3', {}, c.name),
+      h('p', { class: 'muted' }, `${SPECIES[c.speciesCode].name} · ${SPECIES[c.speciesCode].final}`)),
+    h('p', { class: 'center', style: 'margin:16px 0' }, '꾸준히 챙겨 준 덕분이에요. 이 친구는 도감에서 언제든 만날 수 있어요.'),
+    button('새 친구 만나기', () => {
+      celebration = null;
+      return render();
+    }, { class: 'primary wide' }),
+  ];
+}
+
+function album(list) {
+  return list.length > 0 && [
+    h('h2', {}, '도감'),
+    h('div', { class: 'album' }, list.map(c => h('div', { class: 'card center' }, pet(c, 'joy'),
+      h('strong', {}, c.name), h('p', { class: 'muted' }, SPECIES[c.speciesCode].final)))),
+  ];
+}
+
+async function characterPicker(active) {
+  const done = await request('GET', '/characters');
+  let species = 'RABBIT';
+  const about = h('p', { class: 'muted center' });
+  const name = h('input', { maxlength: 30, required: true, autocomplete: 'off' });
+  const picks = Object.entries(SPECIES).map(([code, info]) => h('button', {
+    type: 'button', class: 'pick', 'aria-pressed': 'false', 'data-code': code, onclick: () => choose(code),
+  }, petSvg(code, 1), h('span', {}, info.name)));
+  const choose = code => {
+    species = code;
+    picks.forEach(p => p.setAttribute('aria-pressed', String(p.dataset.code === code)));
+    about.textContent = SPECIES[code].about;
+    name.placeholder = `예: ${SPECIES[code].nick}`;
+  };
+  choose(species);
+  return [
+    h('h1', {}, '달 약방에 알이 도착했어요'),
+    h('p', { class: 'muted' }, '영양제를 챙길 때마다 별가루가 모여 알 속 친구가 자라요.'),
+    active.streak.current > 0 && h('p', { class: 'muted' }, `연속 ${active.streak.current}일은 그대로 이어져요.`),
     h('div', { class: 'card stack', style: 'margin-top:16px' },
-      h('div', { class: 'chips' }, picks),
+      h('div', { class: 'chips' }, picks), about,
       h('label', {}, '이름', name),
       button('시작하기', async () => {
         if (!name.value.trim()) {
@@ -217,13 +273,16 @@ function characterPicker(active) {
         await request('POST', '/characters', { speciesCode: species, name: name.value });
         await render();
       }, { class: 'primary wide' })),
+    album(done),
   ];
 }
 
 async function characterScreen() {
+  if (celebration) return celebrationScreen();
   const active = await request('GET', '/characters/active');
   if (!active.character) return characterPicker(active);
   const c = active.character;
+  const done = await request('GET', '/characters');
   const list = h('div', { class: 'card' });
   const more = h('div', { class: 'center' });
   const load = async cursor => {
@@ -238,15 +297,11 @@ async function characterScreen() {
   await load();
   return [
     h('h1', {}, '캐릭터'),
-    h('section', { class: 'hero' },
-      h('div', { class: 'row' }, pet(c),
-        h('div', { class: 'grow' },
-          h('h3', {}, c.name),
-          h('p', { class: 'muted' }, `${STAGES[c.stage]} 단계 · 레벨 ${c.level}`),
-          bar(c.exp, c.nextLevelExp),
-          h('p', { class: 'muted' }, `다음 레벨까지 ${Math.max(0, c.nextLevelExp - c.exp)}`)))),
-    h('div', { class: 'card row between', style: 'margin-top:12px' },
-      h('p', {}, `🔥 연속 ${active.streak.current}일`), h('p', { class: 'muted' }, `최고 연속 ${active.streak.best}일`)),
+    scene(c, active, { mood: petMood(active) }),
+    h('div', { class: 'card stack', style: 'margin-top:12px' },
+      h('p', {}, `최고 연속 ${active.streak.best}일`),
+      h('p', { class: 'muted' }, '연속 7일마다 보호권을 1개 받아요(최대 2개). 하루를 놓치면 자동으로 연속 기록을 지켜줘요.')),
+    album(done),
     h('h2', {}, '보상 내역'), list, more,
   ];
 }

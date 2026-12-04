@@ -214,8 +214,78 @@ class RewardApiTests {
         take(ids.get(1)).andExpect(jsonPath("$.data.results[0].exp").value(0))
                 .andExpect(jsonPath("$.data.character").isEmpty());
         cancel(ids.get(0)).andExpect(jsonPath("$.data.reclaimedExp").value(0));
+        call(get("/api/v1/characters")).andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].stage").value(3));
         startCharacter().andExpect(status().isCreated());
         take(ids.get(0)).andExpect(jsonPath("$.data.results[0].exp").value(0));
+    }
+
+    @Test
+    void awardsShieldEverySevenDaysOnceAndCapsAtTwo() throws Exception {
+        for (int i = 1; i <= 7; i++) {
+            summary(TODAY.minusDays(i), 1, 1);
+        }
+        for (int i = 0; i < 2; i++) {
+            call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.shields").value(1));
+        }
+        for (int i = 8; i <= 28; i++) {
+            summary(TODAY.minusDays(i), 1, 1);
+        }
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.shields").value(2));
+    }
+
+    @Test
+    void shieldProtectsOneMissedDayAndIsRefundedByRetroCheck() throws Exception {
+        long id = register("23:50").get(0);
+        for (int i = 1; i <= 7; i++) {
+            summary(TODAY.minusDays(i), 1, 1);
+        }
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.shields").value(1));
+        koreanTime("2026-11-24T09:00");
+        for (int i = 0; i < 2; i++) {
+            call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.shields").value(0))
+                    .andExpect(jsonPath("$.data.streak.shieldUsedYesterday").value(true))
+                    .andExpect(jsonPath("$.data.streak.current").value(7));
+        }
+        take(id).andExpect(jsonPath("$.data.streak.current").value(8));
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.shields").value(1))
+                .andExpect(jsonPath("$.data.streak.shieldUsedYesterday").value(false));
+    }
+
+    @Test
+    void shieldDoesNotCoverSecondMissedDay() throws Exception {
+        for (int i = 1; i <= 7; i++) {
+            summary(TODAY.minusDays(i), 1, 1);
+        }
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.shields").value(1));
+        summary(TODAY, 1, 0);
+        koreanTime("2026-11-24T09:00");
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.current").value(7));
+        summary(TODAY.plusDays(1), 1, 0);
+        koreanTime("2026-11-25T09:00");
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.streak.current").value(0))
+                .andExpect(jsonPath("$.data.streak.shields").value(0));
+    }
+
+    @Test
+    void welcomesBackAfterThreeMissedDays() throws Exception {
+        startCharacter();
+        summary(TODAY.minusDays(4), 1, 1);
+        summary(TODAY.minusDays(3), 1, 0);
+        summary(TODAY.minusDays(2), 1, 0);
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.comeback").value(false));
+        summary(TODAY.minusDays(1), 1, 0);
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.comeback").value(true));
+        List<Long> ids = register("08:10", "21:00");
+        take(ids.get(0)).andExpect(jsonPath("$.data.bonuses[0].type").value("COMEBACK"))
+                .andExpect(jsonPath("$.data.character.level").value(2))
+                .andExpect(jsonPath("$.data.character.exp").value(30));
+        cancel(ids.get(0)).andExpect(jsonPath("$.data.reclaimedExp").value(30));
+        assertThat(ledgerSum()).isEqualTo(40);
+        take(ids.get(0));
+        take(ids.get(1));
+        call(get("/api/v1/characters/active")).andExpect(jsonPath("$.data.comeback").value(false));
+        assertThat(ledgerSum()).isEqualTo(40 + 30 + 20 + 20);
     }
 
     @Test

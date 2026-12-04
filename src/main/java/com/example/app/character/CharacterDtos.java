@@ -20,10 +20,10 @@ public final class CharacterDtos {
         }
     }
 
-    public record StreakResponse(int current, int best) {
+    public record StreakResponse(int current, int best, int shields, boolean shieldUsedYesterday) {
     }
 
-    /** 진행 중인 캐릭터가 없으면 character는 null. */
-    public record ActiveResponse(CharacterResponse character, StreakResponse streak) {
+    /** 진행 중인 캐릭터가 없으면 character는 null. comeback은 오늘 첫 체크에 복귀 보너스가 있는지. */
+    public record ActiveResponse(CharacterResponse character, StreakResponse streak, boolean comeback) {
     }
 }

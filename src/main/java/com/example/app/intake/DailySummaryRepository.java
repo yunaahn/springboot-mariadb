@@ -10,7 +10,7 @@ public interface DailySummaryRepository extends JpaRepository<DailySummary, Dail
 
     @Query("""
             select max(d.summaryDate) from DailySummary d
-            where d.userId = :userId and d.summaryDate < :today and d.scheduledCount > 0
+            where d.userId = :userId and d.summaryDate < :today and d.scheduledCount > 0 and d.shielded = false
               and d.takenCount * 100 < d.scheduledCount * 80
             """)
     Optional<LocalDate> findLastFailure(Long userId, LocalDate today);
@@ -22,6 +22,18 @@ public interface DailySummaryRepository extends JpaRepository<DailySummary, Dail
               and d.takenCount * 100 >= d.scheduledCount * 80
             """)
     Successes countSuccesses(Long userId, LocalDate after, LocalDate today);
+
+    @Query("""
+            select max(d.summaryDate) from DailySummary d
+            where d.userId = :userId and d.summaryDate < :today and d.takenCount > 0
+            """)
+    Optional<LocalDate> findLastActive(Long userId, LocalDate today);
+
+    @Query("""
+            select count(d.summaryDate) from DailySummary d
+            where d.userId = :userId and d.summaryDate > :after and d.summaryDate < :before and d.scheduledCount > 0
+            """)
+    long countScheduledDays(Long userId, LocalDate after, LocalDate before);
 
     interface Successes {
         long getDayCount();

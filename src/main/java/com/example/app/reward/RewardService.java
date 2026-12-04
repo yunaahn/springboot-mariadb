@@ -29,6 +29,7 @@ public class RewardService {
     /** 하루 체크 경험치. 그날 일정 수로 나누므로 영양제 개수와 상관없이 같다. */
     private static final int DAILY_INTAKE_EXP = 80;
     private static final int DAY_COMPLETE_EXP = 20;
+    private static final int COMEBACK_EXP = 30;
     private static final Map<Integer, Integer> STREAK_EXP = new TreeMap<>(Map.of(7, 100, 30, 500, 100, 2000));
 
     private final RewardLedgerRepository ledger;
@@ -63,8 +64,13 @@ public class RewardService {
     }
 
     /** 하루 완료·스트릭 달성 보너스. 1일 상한과 별개다. */
-    public List<Bonus> grantBonuses(Long userId, LocalDate today, boolean dayCompleted, StreakService.Run run) {
+    public List<Bonus> grantBonuses(Long userId, LocalDate today, boolean dayCompleted, boolean comeback,
+                                    StreakService.Run run) {
         List<Bonus> bonuses = new ArrayList<>();
+        if (comeback) {
+            addBonus(bonuses, RewardSourceType.COMEBACK,
+                    grant(userId, RewardSourceType.COMEBACK, number(today), COMEBACK_EXP, Integer.MAX_VALUE));
+        }
         if (dayCompleted) {
             addBonus(bonuses, RewardSourceType.DAY_COMPLETE,
                     grant(userId, RewardSourceType.DAY_COMPLETE, number(today), DAY_COMPLETE_EXP, Integer.MAX_VALUE));
@@ -79,12 +85,16 @@ public class RewardService {
         return bonuses;
     }
 
-    /** 체크 취소: 체크 보상과 더 이상 조건을 채우지 못하는 보너스를 회수한다. */
-    public int revoke(Long userId, Long intakeId, LocalDate today, boolean dayCompleted, StreakService.Run run) {
+    /** 체크 취소: 체크 보상과 더 이상 조건을 채우지 못하는 보너스를 회수한다. comeback은 복귀 보너스도 회수할지. */
+    public int revoke(Long userId, Long intakeId, LocalDate today, boolean dayCompleted, boolean comeback,
+                                    StreakService.Run run) {
         int intakeExp = reclaim(userId, RewardSourceType.INTAKE, intakeId);
         UserStats s = statsOf(userId);
         s.addDailyExp(today, -intakeExp);
         int total = intakeExp;
+        if (comeback) {
+            total += reclaim(userId, RewardSourceType.COMEBACK, number(today));
+        }
         if (!dayCompleted) {
             total += reclaim(userId, RewardSourceType.DAY_COMPLETE, number(today));
         }

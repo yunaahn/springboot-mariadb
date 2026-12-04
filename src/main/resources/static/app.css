@@ -1,11 +1,11 @@
 :root {
-  --bg: #e7f1ec;
+  --bg: #eceefa;
   --card: #ffffff;
-  --ink: #15312a;
-  --muted: #5b746c;
-  --line: #d3e2da;
-  --main: #14735a;
-  --main-soft: #d5ece2;
+  --ink: #222a4a;
+  --muted: #5d6589;
+  --line: #d6daee;
+  --main: #43549f;
+  --main-soft: #dfe3f6;
   --sun: #ffc83d;
   --danger: #b93a2b;
   color-scheme: light;
@@ -50,18 +50,6 @@ button.wide { width: 100%; }
 
 .card { background: var(--card); border-radius: 18px; padding: 16px; }
 
-/* 캐릭터 */
-.hero { background: var(--main); color: #fff; border-radius: 24px; padding: 20px; margin-top: 16px; }
-.hero .muted { color: #cfe8dd; }
-.pet {
-  width: 92px; height: 92px; flex: none; border-radius: 50%; background: #fff;
-  display: grid; place-items: center; font-size: 52px; line-height: 1;
-}
-.pet.s1 { font-size: 40px; }
-.pet.s2 { font-size: 56px; }
-.pet.s3 { font-size: 60px; box-shadow: 0 0 0 5px var(--sun); }
-.pet.jump { animation: jump .6s ease-out; }
-@keyframes jump { 35% { transform: translateY(-14px) rotate(-5deg); } 70% { transform: translateY(2px); } }
 .bar { height: 10px; border-radius: 5px; background: rgb(0 0 0 / .22); overflow: hidden; margin: 8px 0 4px; }
 .bar > i { display: block; height: 100%; background: var(--sun); transition: width .4s; }
 .bar.light { background: var(--main-soft); }
@@ -91,7 +79,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 6px; }
 input, select {
   width: 100%; min-height: 46px; margin-top: 6px; padding: 8px 12px;
-  border: 1px solid #9db5aa; border-radius: 12px; background: #fff; font-weight: 400;
+  border: 1px solid #9aa2c6; border-radius: 12px; background: #fff; font-weight: 400;
 }
 .row > input, .row > select { margin-top: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -121,3 +109,25 @@ nav a[aria-current] span { filter: none; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* 캐릭터 */
+.hero {
+  color: #fff; border-radius: 24px; padding: 16px 18px 18px; margin-top: 16px;
+  background:
+    radial-gradient(2px 2px at 14% 22%, #ffe9a8 98%, #0000), radial-gradient(3px 3px at 82% 30%, #ffe9a8 98%, #0000),
+    radial-gradient(2px 2px at 24% 46%, #ffe9a8 98%, #0000), radial-gradient(2px 2px at 90% 55%, #ffe9a8 98%, #0000),
+    #2b3a67;
+}
+.hero .muted { color: #cdd5f3; }
+.stage {
+  display: grid; place-items: center; margin: 8px 0 14px; border-radius: 18px; overflow: hidden;
+  background: radial-gradient(ellipse 75% 34% at 50% 108%, #7c8dca 98%, #0000), radial-gradient(circle 92px at 50% 46%, #ffe9a8 98%, #0000);
+}
+.pet { width: 190px; margin: 4px 0 8px; }
+.pet svg, .pick svg { display: block; width: 100%; height: auto; }
+.pet.jump { animation: jump .6s ease-out; }
+@keyframes jump { 35% { transform: translateY(-14px) rotate(-5deg); } 70% { transform: translateY(2px); } }
+.bubble { background: #fff; color: var(--ink); border-radius: 14px; padding: 8px 14px; margin-top: 10px; font-size: 15px; text-align: center; }
+.shield { font-size: 14px; font-weight: 600; }
+.album { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.album .pet { width: 110px; margin: 0 auto; }

@@ -1,5 +1,6 @@
 package com.example.app.intake;
 
+import com.example.app.reward.ShieldService;
 import com.example.app.supplement.SupplementSchedule;
 import com.example.app.supplement.SupplementScheduleRepository;
 import com.example.app.supplement.SupplementStatus;
@@ -32,6 +33,7 @@ public class IntakePlanner {
     private final SupplementScheduleRepository schedules;
     private final IntakeLogRepository logs;
     private final DailySummaryRepository summaries;
+    private final ShieldService shields;
     private final Clock clock;
 
     /** 스케줄러용: 사용자 한 명의 일정을 생성하고 지난 일정을 미복용 처리한다. */
@@ -42,6 +44,7 @@ public class IntakePlanner {
             logs.findByUserIdAndStatusAndScheduledAtLessThan(userId, IntakeStatus.PENDING, yesterday)
                     .forEach(IntakeLog::miss);
             plan(user);
+            shields.settle(userId, today(user));
         });
     }
 

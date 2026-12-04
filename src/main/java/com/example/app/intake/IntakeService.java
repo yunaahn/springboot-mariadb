@@ -14,6 +14,7 @@ import com.example.app.product.Product;
 import com.example.app.product.ProductService;
 import com.example.app.reward.RewardDtos;
 import com.example.app.reward.RewardService;
+import com.example.app.reward.ShieldService;
 import com.example.app.reward.StreakService;
 import com.example.app.supplement.UserSupplement;
 import com.example.app.supplement.UserSupplementRepository;
@@ -53,6 +54,7 @@ public class IntakeService {
     private final IntakePlanner planner;
     private final RewardService rewards;
     private final StreakService streaks;
+    private final ShieldService shields;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -90,8 +92,10 @@ public class IntakeService {
         }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
         LocalDate today = planner.today(user);
+        shields.settle(userId, today);
         Before before = before(userId);
         Map<Long, UserSupplement> byId = supplementsOf(found);
+        boolean comeback = streaks.isComeback(userId, today);
         List<TakeResult> results = new ArrayList<>();
         boolean changed = false;
         for (IntakeLog log : found.stream().sorted(Comparator.comparing(IntakeLog::getId)).toList()) {
@@ -113,10 +117,11 @@ public class IntakeService {
             changed = true;
         }
         summarizeDatesOf(user, found);
+        shields.refund(userId, today);
         boolean completed = dayCompleted(user, today);
         StreakService.Run run = streaks.run(userId, today);
         List<RewardDtos.Bonus> bonuses = changed
-                ? rewards.grantBonuses(userId, today, completed, run) : List.of();
+                ? rewards.grantBonuses(userId, today, completed, comeback, run) : List.of();
         return new TakeResponse(results, completed, bonuses, after(before), new RewardDtos.Streak(run.length()));
     }
 
@@ -127,6 +132,7 @@ public class IntakeService {
         if (!planner.dateOf(user, log).equals(today) || log.getStatus() == IntakeStatus.MISSED) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "CANCEL_NOT_ALLOWED", "오늘 기록만 취소할 수 있어요.");
         }
+        shields.settle(userId, today);
         Before before = before(userId);
         boolean taken = log.isTaken();
         if (log.getStatus() != IntakeStatus.PENDING) {
@@ -135,7 +141,9 @@ public class IntakeService {
             summarizeDatesOf(user, List.of(log));
         }
         StreakService.Run run = streaks.run(userId, today);
-        int reclaimed = taken ? rewards.revoke(userId, intakeId, today, dayCompleted(user, today), run) : 0;
+        boolean nothingTaken = planner.logsOn(user, today).stream().noneMatch(IntakeLog::isTaken);
+        int reclaimed = taken ? rewards.revoke(userId, intakeId, today, dayCompleted(user, today),
+                nothingTaken && streaks.isComeback(userId, today), run) : 0;
         return new CancelResponse(log.getId(), log.getStatus(), reclaimed, after(before),
                 new RewardDtos.Streak(run.length()));
     }

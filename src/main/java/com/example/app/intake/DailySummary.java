@@ -25,6 +25,7 @@ public class DailySummary {
     private int takenCount;
     @JdbcTypeCode(SqlTypes.SMALLINT)
     private int ontimeCount;
+    private boolean shielded;
 
     public DailySummary(Long userId, LocalDate summaryDate) {
         this.userId = userId;
@@ -35,5 +36,14 @@ public class DailySummary {
         scheduledCount = scheduled;
         takenCount = taken;
         ontimeCount = ontime;
+    }
+
+    /** 일정이 있는데 복용률이 80%에 못 미친 날. */
+    public boolean isFailed() {
+        return scheduledCount > 0 && takenCount * 100 < scheduledCount * 80;
+    }
+
+    public void setShielded(boolean shielded) {
+        this.shielded = shielded;
     }
 }
