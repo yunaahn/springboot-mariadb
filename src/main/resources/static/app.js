@@ -301,21 +301,79 @@ async function characterScreen() {
     h('div', { class: 'card stack', style: 'margin-top:12px' },
       h('p', {}, `최고 연속 ${active.streak.best}일`),
       h('p', { class: 'muted' }, '연속 7일마다 보호권을 1개 받아요(최대 2개). 하루를 놓치면 자동으로 연속 기록을 지켜줘요.')),
+    h('h2', {}, '복용 달력'), await calendar(),
     album(done),
     h('h2', {}, '보상 내역'), list, more,
   ];
 }
 
+let calendarMonth = null; // 'YYYY-MM', null이면 이번 달
+
+/** 월간 달력. 칸 색이 진할수록 그날 많이 챙긴 날이다. */
+async function calendar() {
+  const box = h('section', { class: 'card' });
+  const today = (await request('GET', '/intakes')).date;
+  const draw = async () => {
+    const month = calendarMonth ?? today.slice(0, 7);
+    const days = await request('GET', '/intakes/calendar?month=' + month);
+    const byDate = Object.fromEntries(days.map(d => [d.date, d]));
+    const first = new Date(month + '-01T00:00:00Z');
+    const blanks = (first.getUTCDay() + 6) % 7; // 월요일 시작
+    const length = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    const move = n => {
+      const d = new Date(first);
+      d.setUTCMonth(d.getUTCMonth() + n);
+      calendarMonth = d.toISOString().slice(0, 7);
+      return draw();
+    };
+    const cells = Array.from({ length }, (_, i) => {
+      const date = `${month}-${String(i + 1).padStart(2, '0')}`;
+      const d = byDate[date];
+      const rate = d ? d.taken / d.scheduled : null;
+      const level = rate === null ? '' : rate >= 1 ? 'full' : rate >= 0.8 ? 'good' : rate > 0 ? 'some' : 'none';
+      const title = d ? `${i + 1}일 ${d.taken}/${d.scheduled}` + (d.shielded ? ' · 보호권 사용' : '') : `${i + 1}일`;
+      return h('span', { class: `day ${level} ${date === today ? 'today' : ''}`, title, 'aria-label': title },
+        String(i + 1), d?.shielded && h('i', { 'aria-hidden': 'true' }, '🛡️'));
+    });
+    box.replaceChildren(
+      h('div', { class: 'row between' },
+        button('‹', () => move(-1), { class: 'plain small', 'aria-label': '이전 달' }),
+        h('strong', {}, `${Number(month.slice(0, 4))}년 ${Number(month.slice(5))}월`),
+        button('›', () => move(1), { class: 'plain small', 'aria-label': '다음 달', disabled: month >= today.slice(0, 7) })),
+      h('div', { class: 'calendar' },
+        ['월', '화', '수', '목', '금', '토', '일'].map(w => h('b', {}, w)),
+        Array.from({ length: blanks }, () => h('span')), cells),
+      h('p', { class: 'muted', style: 'margin-top:8px' }, '진한 칸: 다 챙긴 날 · 중간: 80% 이상 · 옅은 칸: 일부만'));
+  };
+  await draw();
+  return box;
+}
+
 // 영양제 ------------------------------------------------------------
 
 async function supplementsScreen() {
-  const list = await request('GET', '/supplements');
+  const [list, totals] = await Promise.all([request('GET', '/supplements'), request('GET', '/supplements/nutrients')]);
   return [
     h('div', { class: 'row between' }, h('h1', {}, '내 영양제'),
       button('등록', () => { location.hash = '#/add'; }, { class: 'primary' })),
     h('div', { class: 'stack', style: 'margin-top:16px' },
       list.length ? list.map(supplementCard)
         : h('div', { class: 'card center' }, h('p', {}, '아직 등록한 영양제가 없어요.'))),
+    totals.length > 0 && nutrientTotals(totals),
+  ];
+}
+
+/** 복용 중인 영양제의 하루 성분 합계. 두 제품 이상에 든 성분은 따로 알려 준다. */
+function nutrientTotals(totals) {
+  return [
+    h('h2', {}, '하루 성분 합계'),
+    h('section', { class: 'card' },
+      totals.map(t => h('div', { class: 'item between' },
+        h('div', { class: 'grow' }, h('strong', {}, t.name),
+          t.sources.length > 1 && h('p', { class: 'muted' }, `⚠️ 중복: ${t.sources.join(', ')}`)),
+        h('span', {}, `${num(t.dailyAmount)}${t.unit}`))),
+      h('p', { class: 'muted', style: 'margin-top:12px' },
+        '복용하는 날 기준이에요. 의료적 진단·조언이 아니며, 질환이 있거나 약을 복용 중이면 전문가와 상담하세요.')),
   ];
 }
 
@@ -331,6 +389,7 @@ function supplementCard(s) {
     h('p', {}, `${days} ${s.times.join(', ')}`),
     h('p', { class: 'muted' }, `1회 ${num(s.dosePerIntake)}${s.servingUnit} · ${MEALS[s.mealTiming]}`
       + (s.remainingQty === null ? '' : ` · 남은 수량 ${num(s.remainingQty)}${s.servingUnit}`)),
+    s.status === 'ACTIVE' && daysLeft(s),
     h('div', { class: 'chips', style: 'margin-top:10px' },
       button('수정', () => { location.hash = '#/edit/' + s.id; }, { class: 'small' }),
       s.status === 'ACTIVE' ? button('일시중지', setStatus('PAUSED'), { class: 'small' })
@@ -341,6 +400,15 @@ function supplementCard(s) {
         await request('DELETE', '/supplements/' + s.id);
         await render();
       }, { class: 'small danger' })));
+}
+
+/** 남은 수량 ÷ (1회 복용량 × 하루 횟수). 5일분 이하면 재구매를 알려 준다. */
+function daysLeft(s) {
+  if (s.remainingQty === null) return null;
+  const days = Math.floor(s.remainingQty / (s.dosePerIntake * s.times.length));
+  return h('p', { class: days <= 5 ? 'warn' : 'muted' },
+    days === 0 ? '다 먹었어요. 새로 샀다면 수정에서 남은 수량을 입력해 주세요.'
+      : `약 ${days}일분 남았어요` + (days <= 5 ? ' · 곧 떨어져요' : ''));
 }
 
 /** id가 있으면 수정, 없으면 등록. */

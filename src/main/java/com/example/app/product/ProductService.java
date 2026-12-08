@@ -43,14 +43,8 @@ public class ProductService {
     @Transactional(readOnly = true)
     public ProductDetail detail(Long userId, Long productId) {
         Product p = getAccessible(userId, productId);
-        List<ProductNutrient> amounts = productNutrients.findByProductIdIn(List.of(productId));
-        Map<Integer, Nutrient> byId = nutrients.findAllById(nutrientIds(amounts)).stream()
-                .collect(Collectors.toMap(Nutrient::getId, Function.identity()));
         return new ProductDetail(p.getId(), p.getName(), p.getManufacturer(), p.getImageUrl(), p.getServingUnit(),
-                amounts.stream().map(a -> {
-                    Nutrient n = byId.get(a.getNutrientId());
-                    return new NutrientAmount(n.getCode(), n.getNameKo(), a.getAmount(), n.getUnit());
-                }).toList());
+                nutrientAmounts(List.of(productId)).getOrDefault(productId, List.of()));
     }
 
     /** 사용자가 직접 등록한 제품은 본인만 쓸 수 있다. */
@@ -93,6 +87,18 @@ public class ProductService {
         Set<Integer> mine = nutrientIds(productNutrients.findByProductIdIn(List.of(productId)));
         mine.retainAll(nutrientIds(productNutrients.findByProductIdIn(others)));
         return nutrients.findAllById(mine).stream().map(Nutrient::getCode).sorted().toList();
+    }
+
+    /** 제품별 1회 섭취량당 성분 함량. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<NutrientAmount>> nutrientAmounts(Collection<Long> productIds) {
+        List<ProductNutrient> amounts = productNutrients.findByProductIdIn(productIds);
+        Map<Integer, Nutrient> byId = nutrients.findAllById(nutrientIds(amounts)).stream()
+                .collect(Collectors.toMap(Nutrient::getId, Function.identity()));
+        return amounts.stream().collect(Collectors.groupingBy(ProductNutrient::getProductId, Collectors.mapping(a -> {
+            Nutrient n = byId.get(a.getNutrientId());
+            return new NutrientAmount(n.getCode(), n.getNameKo(), a.getAmount(), n.getUnit());
+        }, Collectors.toList())));
     }
 
     @Transactional(readOnly = true)

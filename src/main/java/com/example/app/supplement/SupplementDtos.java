@@ -58,6 +58,10 @@ public final class SupplementDtos {
     public record StatusRequest(@NotNull SupplementStatus status) {
     }
 
+    /** 복용 중인 영양제의 하루 성분 합계(복용하는 날 기준). sources가 2개 이상이면 중복 성분. */
+    public record NutrientTotal(String code, String name, BigDecimal dailyAmount, String unit, List<String> sources) {
+    }
+
     public record CreateResponse(Long id, List<String> duplicateNutrients) {
     }
 

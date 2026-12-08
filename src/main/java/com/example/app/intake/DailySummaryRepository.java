@@ -1,12 +1,15 @@
 package com.example.app.intake;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 /** 하루 복용률 80% 이상이면 스트릭 달성이다. */
 public interface DailySummaryRepository extends JpaRepository<DailySummary, DailySummaryId> {
+
+    List<DailySummary> findByUserIdAndSummaryDateBetweenOrderBySummaryDate(Long userId, LocalDate from, LocalDate to);
 
     @Query("""
             select max(d.summaryDate) from DailySummary d

@@ -131,3 +131,15 @@ nav a[aria-current] span { filter: none; }
 .shield { font-size: 14px; font-weight: 600; }
 .album { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .album .pet { width: 110px; margin: 0 auto; }
+
+/* 복용 달력 */
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; text-align: center; }
+.calendar b { font-size: 12px; color: var(--muted); font-weight: 600; }
+.calendar .day { position: relative; aspect-ratio: 1; display: grid; place-items: center; border-radius: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.calendar .day.none { background: var(--bg); }
+.calendar .day.some { background: var(--main-soft); }
+.calendar .day.good { background: #9aa7dc; color: #fff; }
+.calendar .day.full { background: var(--main); color: #fff; font-weight: 700; }
+.calendar .day.today { outline: 2px solid var(--sun); outline-offset: -2px; }
+.calendar .day i { position: absolute; right: 1px; bottom: -2px; font-size: 10px; font-style: normal; }
+.warn { color: var(--danger); font-size: 14px; font-weight: 600; }

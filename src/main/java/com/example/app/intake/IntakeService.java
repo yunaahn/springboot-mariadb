@@ -2,6 +2,7 @@ package com.example.app.intake;
 
 import com.example.app.common.ApiException;
 import com.example.app.character.GameCharacter;
+import com.example.app.intake.IntakeDtos.CalendarDay;
 import com.example.app.intake.IntakeDtos.CancelResponse;
 import com.example.app.intake.IntakeDtos.DayResponse;
 import com.example.app.intake.IntakeDtos.Item;
@@ -25,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -52,6 +54,7 @@ public class IntakeService {
     private final UserSupplementRepository supplements;
     private final ProductService products;
     private final IntakePlanner planner;
+    private final DailySummaryRepository summaries;
     private final RewardService rewards;
     private final StreakService streaks;
     private final ShieldService shields;
@@ -79,6 +82,17 @@ public class IntakeService {
         int taken = (int) day.stream().filter(IntakeLog::isTaken).count();
         return new DayResponse(date, new Progress(day.size(), taken),
                 slots.entrySet().stream().map(e -> new Slot(e.getKey(), e.getValue())).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<CalendarDay> calendar(Long userId, YearMonth month) {
+        User user = users.findByIdAndDeletedAtIsNull(userId).orElseThrow(ApiException::unauthorized);
+        LocalDate today = planner.today(user);
+        LocalDate last = month.atEndOfMonth().isAfter(today) ? today : month.atEndOfMonth();
+        return summaries.findByUserIdAndSummaryDateBetweenOrderBySummaryDate(userId, month.atDay(1), last).stream()
+                .filter(d -> d.getScheduledCount() > 0)
+                .map(d -> new CalendarDay(d.getSummaryDate(), d.getScheduledCount(), d.getTakenCount(), d.isShielded()))
+                .toList();
     }
 
     public TakeResponse take(Long userId, Set<Long> intakeIds) {

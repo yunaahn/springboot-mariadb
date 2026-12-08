@@ -4,6 +4,8 @@ import com.example.app.common.ApiResponse;
 import com.example.app.common.CurrentUserId;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +27,13 @@ public class IntakeController {
     ApiResponse<IntakeDtos.DayResponse> day(@CurrentUserId Long userId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return new ApiResponse<>(service.day(userId, date));
+    }
+
+    /** 한 달 동안 일정이 있던 날의 복용 수. 오늘 이후는 넣지 않는다. */
+    @GetMapping("/calendar")
+    ApiResponse<List<IntakeDtos.CalendarDay>> calendar(@CurrentUserId Long userId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
+        return new ApiResponse<>(service.calendar(userId, month));
     }
 
     @PostMapping("/take")

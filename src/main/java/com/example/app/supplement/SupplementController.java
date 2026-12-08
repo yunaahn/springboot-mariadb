@@ -4,6 +4,7 @@ import com.example.app.common.ApiResponse;
 import com.example.app.common.CurrentUserId;
 import com.example.app.supplement.SupplementDtos.CreateRequest;
 import com.example.app.supplement.SupplementDtos.CreateResponse;
+import com.example.app.supplement.SupplementDtos.NutrientTotal;
 import com.example.app.supplement.SupplementDtos.StatusRequest;
 import com.example.app.supplement.SupplementDtos.SupplementResponse;
 import com.example.app.supplement.SupplementDtos.UpdateRequest;
@@ -33,6 +34,11 @@ public class SupplementController {
     ApiResponse<List<SupplementResponse>> list(@CurrentUserId Long userId,
                                                @RequestParam(required = false) SupplementStatus status) {
         return new ApiResponse<>(service.list(userId, status));
+    }
+
+    @GetMapping("/nutrients")
+    ApiResponse<List<NutrientTotal>> nutrients(@CurrentUserId Long userId) {
+        return new ApiResponse<>(service.nutrientTotals(userId));
     }
 
     @PostMapping

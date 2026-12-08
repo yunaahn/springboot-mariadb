@@ -49,4 +49,8 @@ public final class IntakeDtos {
 
     public record StatusResponse(Long intakeId, IntakeStatus status) {
     }
+
+    /** 복용 달력의 하루. shielded면 보호권이 연속 기록을 지킨 날. */
+    public record CalendarDay(LocalDate date, int scheduled, int taken, boolean shielded) {
+    }
 }

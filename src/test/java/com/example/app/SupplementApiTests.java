@@ -227,6 +227,38 @@ class SupplementApiTests {
     }
 
     @Test
+    void calendarShowsScheduledDaysUpToToday() throws Exception {
+        long id = register("비타민D", "\"08:30\"", ALL_DAYS);
+        take(firstLog(id)).andExpect(status().isOk());
+
+        call(get("/api/v1/intakes/calendar?month=2026-11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].date").value("2026-11-23"))
+                .andExpect(jsonPath("$.data[0].scheduled").value(1))
+                .andExpect(jsonPath("$.data[0].taken").value(1));
+        call(get("/api/v1/intakes/calendar?month=2026-10")).andExpect(jsonPath("$.data.length()").value(0));
+        call(get("/api/v1/intakes/calendar?month=2026-13")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void sumsDailyNutrientsOfActiveSupplements() throws Exception {
+        register("비타민D", "\"08:30\"", ALL_DAYS);
+        register("다른 비타민D", "\"09:00\",\"21:00\"", ALL_DAYS);
+        long paused = register("쉬는 비타민D", "\"10:00\"", ALL_DAYS);
+        call(patch("/api/v1/supplements/" + paused + "/status"), "{\"status\":\"PAUSED\"}").andExpect(status().isOk());
+
+        // 50μg × 2정 × (1회 + 2회)
+        call(get("/api/v1/supplements/nutrients"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].code").value("VIT_D"))
+                .andExpect(jsonPath("$.data[0].dailyAmount").value(300.0))
+                .andExpect(jsonPath("$.data[0].unit").value("μg"))
+                .andExpect(jsonPath("$.data[0].sources.length()").value(2));
+    }
+
+    @Test
     void listsNutrients() throws Exception {
         call(get("/api/v1/nutrients")).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].code").value("VIT_A"));
     }

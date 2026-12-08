@@ -3,20 +3,25 @@ package com.example.app.supplement;
 import com.example.app.common.ApiException;
 import com.example.app.intake.IntakePlanner;
 import com.example.app.product.Product;
+import com.example.app.product.ProductDtos.NutrientAmount;
 import com.example.app.product.ProductService;
 import com.example.app.supplement.SupplementDtos.CreateRequest;
 import com.example.app.supplement.SupplementDtos.CreateResponse;
 import com.example.app.supplement.SupplementDtos.Day;
+import com.example.app.supplement.SupplementDtos.NutrientTotal;
 import com.example.app.supplement.SupplementDtos.SupplementResponse;
 import com.example.app.supplement.SupplementDtos.UpdateRequest;
 import com.example.app.user.User;
 import com.example.app.user.UserRepository;
+import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +47,26 @@ public class SupplementService {
     @Transactional(readOnly = true)
     public SupplementResponse get(Long userId, Long id) {
         return toResponses(List.of(getOwned(userId, id))).get(0);
+    }
+
+    /** 1회 함량 × 1회 복용량 × 하루 복용 횟수를 성분별로 더한다. */
+    @Transactional(readOnly = true)
+    public List<NutrientTotal> nutrientTotals(Long userId) {
+        List<SupplementResponse> active = list(userId, SupplementStatus.ACTIVE);
+        Map<Long, List<NutrientAmount>> amounts = products.nutrientAmounts(
+                active.stream().map(SupplementResponse::productId).collect(Collectors.toSet()));
+        Map<String, NutrientTotal> totals = new TreeMap<>();
+        for (SupplementResponse s : active) {
+            BigDecimal perDay = s.dosePerIntake().multiply(BigDecimal.valueOf(s.times().size()));
+            String name = s.alias() != null ? s.alias() : s.name();
+            for (NutrientAmount a : amounts.getOrDefault(s.productId(), List.of())) {
+                totals.merge(a.code(), new NutrientTotal(a.code(), a.name(), a.amount().multiply(perDay), a.unit(),
+                        List.of(name)), (x, y) -> new NutrientTotal(x.code(), x.name(),
+                        x.dailyAmount().add(y.dailyAmount()), x.unit(),
+                        Stream.concat(x.sources().stream(), y.sources().stream()).toList()));
+            }
+        }
+        return List.copyOf(totals.values());
     }
 
     public CreateResponse create(Long userId, CreateRequest request) {
